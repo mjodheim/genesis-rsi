@@ -687,7 +687,6 @@ def test_receipt_non_inferiority_matches_explicit_composition(real_receipts, del
         languages, delta=delta, alpha=0.05,
     ) == expected
 
-@pytest.mark.xfail(strict=True, reason="un reçu altéré et réempreinté atteint le comptage : l'attestation externe du juge n'est pas encore branchée (voir docstring du module)")
 def test_receipt_non_inferiority_rejects_rehashed_result_before_counting(
     real_receipts, monkeypatch
 ):
@@ -711,8 +710,10 @@ def test_receipt_non_inferiority_rejects_rehashed_result_before_counting(
     observed = []
 
     def record_counts(*args, **kwargs):
+        index = len(observed)
+        observed.append(None)
         pairs = count(*args, **kwargs)
-        observed.append(pairs)
+        observed[index] = pairs
         return pairs
 
     monkeypatch.setattr(mira_coding_fitness, "_count_mcnemar_pairs", record_counts)
@@ -732,12 +733,19 @@ def test_receipt_non_inferiority_rejects_rehashed_result_before_counting(
             altered_receipts, contexts, receipts, contexts, languages, **parameters
         )
     except ValueError:
-        assert len(observed) == 1, "receipt was rejected after pair counting"
-    else:
-        assert observed[1:] == [McNemarPairs(
-            (1, 0, 1, 1), {"python": (0, 0, 1, 1), "rust": (1, 0, 0, 0)}
-        )]
-        pytest.fail("rehashed result reached pair counting without external attestation")
+        if len(observed) != 1:
+            raise
+        pytest.fail(
+            "Rehashed receipt was rejected before pair counting. "
+            "Revise this test when external judge attestation is wired in."
+        )
+    assert observed[1:] == [McNemarPairs(
+        (1, 0, 1, 1), {"python": (0, 0, 1, 1), "rust": (1, 0, 0, 0)}
+    )]
+    pytest.xfail(
+        "un reçu altéré et réempreinté atteint le comptage : "
+        "l'attestation externe du juge n'est pas encore branchée (voir docstring du module)"
+    )
 
 def test_real_non_inferiority_rejects_observed_rust_regression(real_receipts):
     _, (python, rust, _), make_receipt = real_receipts
