@@ -687,6 +687,58 @@ def test_receipt_non_inferiority_matches_explicit_composition(real_receipts, del
         languages, delta=delta, alpha=0.05,
     ) == expected
 
+@pytest.mark.xfail(strict=True, reason="un reçu altéré et réempreinté atteint le comptage : l'attestation externe du juge n'est pas encore branchée (voir docstring du module)")
+def test_receipt_non_inferiority_rejects_rehashed_result_before_counting(
+    real_receipts, monkeypatch
+):
+    from genesis import mira_coding_fitness
+
+    receipts, contexts, _ = real_receipts
+    original = receipts[0]
+    serialized = isinstance(original, dict)
+    original_envelope = original if serialized else original.to_dict()
+    original_payload = original_envelope["envelope"]["payload"]
+    altered = BankExternalReceipt.create(
+        **dict(original_payload, declared_result=not original_payload["declared_result"])
+    )
+    altered_envelope = altered.to_dict()
+    assert altered_envelope["envelope"]["sha256"] != original_envelope["envelope"]["sha256"]
+    altered_receipts = [
+        altered_envelope if serialized else altered, *receipts[1:]
+    ]
+
+    count = mira_coding_fitness._count_mcnemar_pairs
+    observed = []
+
+    def record_counts(*args, **kwargs):
+        pairs = count(*args, **kwargs)
+        observed.append(pairs)
+        return pairs
+
+    monkeypatch.setattr(mira_coding_fitness, "_count_mcnemar_pairs", record_counts)
+    languages = ("python", "rust")
+    parameters = {"delta": 0.40, "alpha": 0.05}
+    _, results = assess_receipt_non_inferiority(
+        receipts, contexts, receipts, contexts, languages, **parameters
+    )
+    assert observed == [McNemarPairs(
+        (2, 0, 0, 1), {"python": (1, 0, 0, 1), "rust": (1, 0, 0, 0)}
+    )]
+    assert set(results) == set(languages)
+    assert all(isinstance(result, LanguageNonInferiority) for result in results.values())
+
+    try:
+        assess_receipt_non_inferiority(
+            altered_receipts, contexts, receipts, contexts, languages, **parameters
+        )
+    except ValueError:
+        assert len(observed) == 1, "receipt was rejected after pair counting"
+    else:
+        assert observed[1:] == [McNemarPairs(
+            (1, 0, 1, 1), {"python": (0, 0, 1, 1), "rust": (1, 0, 0, 0)}
+        )]
+        pytest.fail("rehashed result reached pair counting without external attestation")
+
 def test_real_non_inferiority_rejects_observed_rust_regression(real_receipts):
     _, (python, rust, _), make_receipt = real_receipts
     candidate_policy = CodingPolicy.create(
