@@ -6,6 +6,7 @@ Language attribution comes from external task contexts.
 Negative evidence reference: e7b532ca80d94a168cf7b09eb34669aa.
 Previous failed run reference: 8ae05181d4e64d39b80f2a900bcfb70c.
 No corrected execution result or capability gain is attested.
+The expected failure for a rehashed receipt records the current gap in external judge attestation.
 """
 
 from copy import deepcopy
