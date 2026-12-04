@@ -11,6 +11,7 @@ The expected failure for a rehashed receipt records the current gap in external 
 
 from copy import deepcopy
 from dataclasses import replace
+from hashlib import sha256
 from itertools import permutations
 
 import pytest
@@ -24,12 +25,37 @@ from genesis.mira_coding_fitness import (
     aggregate_synthetic_receipts,
     assess_paired_non_inferiority,
     assess_receipt_non_inferiority,
+    bank_manifest_sha256,
     count_mcnemar_pairs,
     count_synthetic_mcnemar_pairs,
     resolve_ablation_parent,
 )
 from genesis.mira_policy_contract import BankExternalReceipt, CodingPolicy, JsonObjectEnvelope
 
+
+@pytest.fixture
+def bank_manifest():
+    return {"version": 1, "tasks": ["task-a"], "bank_id": "synthetic"}
+
+def test_bank_manifest_sha256_matches_reference_with_reordered_keys(bank_manifest):
+    reference_utf8 = b'{"bank_id":"synthetic","tasks":["task-a"],"version":1}'
+    reference_sha256 = sha256(reference_utf8).hexdigest()
+    reordered = dict(reversed(tuple(bank_manifest.items())))
+
+    assert bank_manifest_sha256(bank_manifest) == reference_sha256
+    assert bank_manifest_sha256(reordered) == reference_sha256
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("version", 2),
+        ("tasks", ["task-b"]),
+        ("bank_id", "other-synthetic"),
+    ],
+)
+def test_bank_manifest_sha256_changes_for_each_field(bank_manifest, field, value):
+    changed = {**bank_manifest, field: value}
+    assert bank_manifest_sha256(changed) != bank_manifest_sha256(bank_manifest)
 
 @pytest.fixture
 def ablation_policies():
