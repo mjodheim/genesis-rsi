@@ -21,11 +21,17 @@ from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from fractions import Fraction
+import hashlib
 from math import comb, inf, nextafter
 from typing import Any
 
 from genesis import mira_policy_contract
 
+
+def bank_manifest_sha256(manifest: Any) -> str:
+    """Return the SHA-256 digest of an in-memory JSON bank manifest."""
+    canonical_utf8 = mira_policy_contract.canonical_json_utf8(manifest)
+    return hashlib.sha256(canonical_utf8).hexdigest()
 
 def resolve_ablation_parent(
     child: mira_policy_contract.CodingPolicy,
